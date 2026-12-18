@@ -1,23 +1,27 @@
-// serve.ts — a 20-line static server for playing MONSOON LEDGER locally:
-//   node serve.ts   then open http://localhost:8080
+// serve.ts — tiny static server for game/ so ES modules load over http:
+//   node serve.ts [--port 8080]   then open http://localhost:8080
+import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { join, normalize } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(fileURLToPath(new URL('.', import.meta.url)), 'game');
-const types: Record<string, string> = {
-  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
-  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
+const root = resolve(fileURLToPath(new URL('./game', import.meta.url)));
+const flag = process.argv.indexOf('--port');
+const port = flag >= 0 && Number(process.argv[flag + 1]) > 0 ? Number(process.argv[flag + 1]) : 8080;
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml',
 };
-createServer(async (req, res) => {
-  const path = normalize(join(root, (req.url || '/').split('?')[0] === '/'
-    ? 'index.html' : (req.url || '/').split('?')[0]));
-  if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
+createServer((req, res) => {
+  let path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
+  if (path.endsWith('/')) path += 'index.html';
+  const file = resolve(join(root, normalize(path)));
+  if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end('forbidden'); return; }
   try {
-    const body = await readFile(path);
-    res.writeHead(200, { 'content-type': types[path.slice(path.lastIndexOf('.'))] || 'application/octet-stream' });
-    res.end(body);
+    const size = statSync(file).size;
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+      'content-length': size, 'cache-control': 'no-store' });
+    createReadStream(file).pipe(res);
   } catch { res.writeHead(404).end('not found'); }
-}).listen(8080, () => console.log('MONSOON LEDGER at http://localhost:8080'));
+}).listen(port, '127.0.0.1', () => console.log(`MONSOON LEDGER on http://localhost:${port}`));
