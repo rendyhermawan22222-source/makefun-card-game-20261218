@@ -1,109 +1,107 @@
-// main.js — boot, input and the screenshot states of MONSOON LEDGER.
-// Mouse clicks and keys both funnel into the same engine calls; ?seed=
-// replays a run deterministically and ?shot=duel|title|win|loss opens a
-// real game state (a mid-duel table, the title, a settled ledger, a
-// sinking) so the entry screenshots are honest renders of this code.
-import { Game } from './engine.js';
-import { render } from './render.js';
-import { sfx, toggleMute } from './audio.js';
+// main.js — wiring: seed, input (mouse + keyboard), screen flow, screenshot states.
+import { newCampaign, startHarbor, playCard, endTurn, takeDraft, takeRelic } from './engine.js';
+import { renderApp } from './render.js';
+import { playSuit, playCounter, playHurt, playDraw, playFanfare, playClick, setMuted } from './audio.js';
 
+const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || 20261218;
-const game = new Game(seed);
-let helpOpen = false;
-const root = document.getElementById('app');
-const draw = () => render(game, root, helpOpen);
+let st = newCampaign(seed);
 
-// ---- screenshot / demo states: real engine states, reached by playing --
-function shotState(name) {
-  document.body.classList.add('shot');
-  if (name === 'title') { game.screen = 'title'; return; }
-  if (name === 'duel') {
-    // Sail to harbor 3 and play into a live mid-duel: Surge chain running,
-    // a counter landed, burn ticking, both hands full.
-    game.relics = ['monsoon-cloak', 'ledger-seal'];
-    game.deckList.push('volcano-ledger', 'north-star', 'monsoon-garden');
-    game.screen = 'duel';
-    game.startDuel(2, 27);
-    game.score = 640;
-    game.turn = 4; game.windMax = 4; game.wind = 2;
-    game.foe.hp = 24; game.foe.burn = 2; game.you.shield = 8;
-    game.chainSuit = 'ember'; game.chain = 1; game.countered = true;
-    game.stats = { dealt: 58, counters: 3, bestChain: 3, turns: 11, duelsWon: 2 };
-    game.intent = game.chooseIntent();
-    game.say('You play Chili Bomb at Surge ×1.5.');
-    game.say('Counter! Compass answers Ember: +8, their blow halves.');
-    game.float('foe', 'COUNTER!', 'counter');
-    game.float('foe', '-9', 'hurt');
-    return;
-  }
-  if (name === 'win' || name === 'loss') {
-    game.screen = 'duel';
-    game.startDuel(name === 'win' ? 4 : 3, name === 'win' ? 19 : 0);
-    game.score = name === 'win' ? 2840 : 1175;
-    game.stats = name === 'win'
-      ? { dealt: 196, counters: 11, bestChain: 4, turns: 31, duelsWon: 5 }
-      : { dealt: 121, counters: 6, bestChain: 3, turns: 24, duelsWon: 3 };
-    game.relics = ['brass-compass', 'ledger-seal'];
-    game.screen = name === 'win' ? 'victory' : 'defeat';
-  }
+function draw() { renderApp(root, st); }
+function freshCampaign() {
+  st = newCampaign(seed + Math.floor(Math.random() * 100000));
+  draw();
 }
-if (params.get('shot')) shotState(params.get('shot'));
-draw();
-
-// ---- actions -----------------------------------------------------------
-function act(action) {
-  if (action === 'start' || action === 'restart') {
-    game.newRun(params.get('seed') ? seed : undefined);
-    sfx.turn();
-  } else if (action === 'end') {
-    const before = game.you.hp;
-    game.endTurn();
-    if (game.you.hp < before) sfx.hurt(); else sfx.turn();
-    if (game.screen === 'victory') sfx.win();
-    if (game.screen === 'defeat') sfx.lose();
-  } else if (action === 'help') helpOpen = !helpOpen;
-  else if (action === 'mute') toggleMute();
+function doPlay(index) {
+  const before = st.hull;
+  const result = playCard(st, index);
+  if (!result) return;
+  if (result.countered) playCounter(); else playSuit(result.card.suit, st.duel.chain);
+  if (st.hull < before) playHurt();
+  if (st.screen === 'win') playFanfare(true);
+  draw();
+}
+function doEndTurn() {
+  const before = st.hull;
+  endTurn(st);
+  if (st.hull < before) playHurt(); else playDraw();
+  if (st.screen === 'loss') playFanfare(false);
+  if (st.screen === 'win') playFanfare(true);
   draw();
 }
 
-root.addEventListener('click', (ev) => {
-  const play = ev.target.closest('[data-play]');
-  const offer = ev.target.closest('[data-offer]');
-  const button = ev.target.closest('[data-action]');
-  if (play) {
-    const card = game.you.hand[Number(play.dataset.play)];
-    const wasCountered = game.countered;
-    if (game.playCard(Number(play.dataset.play))) {
-      if (game.countered && !wasCountered) sfx.counter();
-      else if (card.kind === 'Guard') sfx.shield();
-      else sfx.play(card.suit);
-      if (game.screen === 'victory') sfx.win();
-      draw();
-    }
-  } else if (offer) {
-    game.pickOffer(Number(offer.dataset.offer));
-    sfx.shield();
-    draw();
-  } else if (button) act(button.dataset.action);
+root.addEventListener('click', event => {
+  const el = event.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action, index = Number(el.dataset.index);
+  if (action === 'start') { playClick(); startHarbor(st, 0); draw(); }
+  else if (action === 'play') doPlay(index);
+  else if (action === 'end') doEndTurn();
+  else if (action === 'draft') { playDraw(); takeDraft(st, index); draw(); }
+  else if (action === 'relic') { playCounter(); takeRelic(st, index); draw(); }
+  else if (action === 'help') { st.help = !st.help; draw(); }
+  else if (action === 'mute') { st.muted = !st.muted; setMuted(st.muted); draw(); }
+  else if (action === 'restart') freshCampaign();
 });
 
-addEventListener('keydown', (ev) => {
-  if (ev.key === 'h' || ev.key === 'H') return act('help');
-  if (ev.key === 'm' || ev.key === 'M') return act('mute');
-  if (helpOpen) return;
-  if (game.screen === 'title' && (ev.key === 'Enter' || ev.key === ' ')) return act('start');
-  if ((game.screen === 'victory' || game.screen === 'defeat') && ev.key === 'Enter') return act('restart');
-  if (game.screen === 'draft' || game.screen === 'relic') {
-    const i = Number(ev.key) - 1;
-    if (i >= 0 && i < 3) { game.pickOffer(i); draw(); }
+window.addEventListener('keydown', event => {
+  const key = event.key.toLowerCase();
+  if (key === 'h') { st.help = !st.help; draw(); return; }
+  if (key === 'm') { st.muted = !st.muted; setMuted(st.muted); draw(); return; }
+  if (st.help) return;
+  if (key === ' ' || key === 'enter') {
+    event.preventDefault();
+    if (st.screen === 'title') { startHarbor(st, 0); draw(); }
+    else if (st.screen === 'duel') doEndTurn();
+    else if (st.screen === 'win' || st.screen === 'loss') freshCampaign();
     return;
   }
-  if (game.screen !== 'duel') return;
-  if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); return act('end'); }
-  const i = Number(ev.key) - 1;
-  if (i >= 0 && i < game.you.hand.length) {
-    const card = game.you.hand[i];
-    if (game.playCard(i)) { sfx.play(card.suit); draw(); }
+  const n = Number(key);
+  if (n >= 1 && n <= 7) {
+    if (st.screen === 'duel') doPlay(n - 1);
+    else if (st.screen === 'draft') { takeDraft(st, n - 1); draw(); }
+    else if (st.screen === 'relic') { takeRelic(st, n - 1); draw(); }
   }
 });
+
+// ---- Screenshot states (?shot=duel|title|win|loss): real game states, staged ----
+function stageDuelShot() {
+  st = newCampaign(seed);
+  st.collection.push('ember-widow', 'tide-mael', 'compass-admiral');
+  st.relics = ['mirror'];
+  startHarbor(st, 2); // Captain Veska, harbor 3
+  const d = st.duel;
+  st.hull = 26; st.score = 486;
+  st.stats = { damage: 118, counters: 4, bestChain: 3, turns: 11, harborsWon: 2 };
+  d.turn = 4; d.wind = 2; d.maxWind = 4;
+  d.rivalHp = 31; d.rivalShield = 4; d.rivalBurn = 3; d.playerShield = 7; d.playerThorns = 3;
+  d.hand = ['tide-drain', 'compass-course', 'ember-volley', 'leaf-canopy', 'compass-needle'];
+  d.deck = d.deck.slice(0, 14); d.discard = ['ember-spark', 'leaf-tea', 'tide-shell', 'compass-gust', 'ember-dagger'];
+  d.rivalHand = ['ember-sail', 'compass-flag', 'ember-volley', 'compass-rig', 'ember-lantern'];
+  d.intent = 0; // Burning Sail, Ember — Tide/Compass in hand counter it
+  d.chainSuit = 'compass'; d.chain = 2; d.counterUsed = true; d.intentHalved = true;
+  d.log = [
+    'COUNTER! Compass out-sails Ember: +7, rival blow halved.',
+    'True Course hits Veska for 11 (4 blocked).',
+    'Chili Volley sets burn 3.',
+    'Veska plays Signal Cannon.',
+    'Turn 4: Wind 4. Intent: Burning Sail.',
+  ];
+}
+function stageEndShot(won) {
+  st = newCampaign(seed);
+  startHarbor(st, won ? 4 : 2);
+  st.score = won ? 1842 : 612;
+  st.hull = won ? 17 : 0;
+  st.stats = won
+    ? { damage: 342, counters: 14, bestChain: 4, turns: 38, harborsWon: 5 }
+    : { damage: 129, counters: 5, bestChain: 3, turns: 17, harborsWon: 2 };
+  st.screen = won ? 'win' : 'loss';
+}
+const shot = params.get('shot');
+if (shot === 'duel') stageDuelShot();
+else if (shot === 'win') stageEndShot(true);
+else if (shot === 'loss') stageEndShot(false);
+else if (shot === 'title') st.screen = 'title';
+draw();
