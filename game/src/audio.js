@@ -1,29 +1,40 @@
-// audio.js — tiny WebAudio synth: one plucked note per suit, a thud for
-// damage, a chime for counters and victories. No audio files.
-const SUIT_NOTE = { ember: 392, tide: 294, leaf: 330, compass: 440 };
-let ctx = null;
-export let muted = false;
-export const toggleMute = () => (muted = !muted);
-
-function tone(freq, dur = 0.16, type = 'triangle', gain = 0.08, slide = 0) {
-  if (muted) return;
-  try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type; o.frequency.value = freq;
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), ctx.currentTime + dur);
-    g.gain.setValueAtTime(gain, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
-    o.connect(g).connect(ctx.destination);
-    o.start(); o.stop(ctx.currentTime + dur);
-  } catch { /* sound is decoration; never break the game for it */ }
-}
-export const sfx = {
-  play: (suit) => tone(SUIT_NOTE[suit] || 330, 0.18),
-  hurt: () => tone(120, 0.2, 'sine', 0.12, -60),
-  shield: () => tone(520, 0.12, 'sine', 0.05),
-  counter: () => { tone(659, 0.14); setTimeout(() => tone(988, 0.22), 90); },
-  turn: () => tone(262, 0.1, 'sine', 0.04),
-  win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.3), i * 130)),
-  lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, 0.32, 'sine', 0.07), i * 160)),
+// audio.js — WebAudio synth, no files: each suit has its own little instrument.
+let ctx = null, muted = false;
+const SUIT_NOTES = {
+  ember:   [220, 277, 330],   // warm low triad, sawtooth bite
+  leaf:    [262, 330, 392],   // soft green major, triangle
+  tide:    [196, 294, 392],   // open blue fifth, sine swell
+  compass: [330, 415, 494],   // bright gold arpeggio, square sparkle
 };
+const SUIT_WAVE = { ember: 'sawtooth', leaf: 'triangle', tide: 'sine', compass: 'square' };
+
+export function setMuted(value) { muted = value; }
+export function isMuted() { return muted; }
+function ensureCtx() {
+  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { ctx = null; } }
+  if (ctx && ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+function tone(freq, at, dur, type, gain = 0.08) {
+  const ac = ensureCtx(); if (!ac || muted) return;
+  const osc = ac.createOscillator(), g = ac.createGain();
+  osc.type = type; osc.frequency.value = freq;
+  g.gain.setValueAtTime(0, ac.currentTime + at);
+  g.gain.linearRampToValueAtTime(gain, ac.currentTime + at + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + at + dur);
+  osc.connect(g).connect(ac.destination);
+  osc.start(ac.currentTime + at); osc.stop(ac.currentTime + at + dur + 0.05);
+}
+export function playSuit(suit, chain = 1) {
+  const notes = SUIT_NOTES[suit] || SUIT_NOTES.compass;
+  const lift = 1 + (Math.min(chain, 4) - 1) * 0.12; // surge raises the pitch
+  notes.forEach((n, i) => tone(n * lift, i * 0.07, 0.32, SUIT_WAVE[suit], 0.055));
+}
+export function playCounter() { [523, 659, 784, 1047].forEach((n, i) => tone(n, i * 0.06, 0.4, 'triangle', 0.09)); }
+export function playHurt() { tone(110, 0, 0.35, 'sawtooth', 0.09); tone(82, 0.08, 0.4, 'sawtooth', 0.07); }
+export function playDraw() { tone(880, 0, 0.12, 'sine', 0.04); tone(1175, 0.05, 0.14, 'sine', 0.035); }
+export function playFanfare(win = true) {
+  const seq = win ? [392, 523, 659, 784, 1047] : [392, 330, 262, 196];
+  seq.forEach((n, i) => tone(n, i * 0.16, 0.55, 'triangle', 0.1));
+}
+export function playClick() { tone(660, 0, 0.08, 'square', 0.03); }
