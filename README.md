@@ -1,36 +1,36 @@
-# makefun-card-game-20261218
+# MONSOON LEDGER — a spice-harbor card duel
 
-[![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
-[![rank](https://make.fun/badge/best-card-game-20261218-0000/rendyhermawan22222-source/makefun-card-game-20261218/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
-[![reward](https://make.fun/badge/best-card-game-20261218-0000/rendyhermawan22222-source/makefun-card-game-20261218/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+[![make.fun bounty](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000)
+[![rank](https://make.fun/badge/best-card-game-20261218-0000/rendyhermawan22222-source/makefun-card-game-20261218/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000)
+[![reward](https://make.fun/badge/best-card-game-20261218-0000/rendyhermawan22222-source/makefun-card-game-20261218/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000)
 
-**MONSOON LEDGER** — a spice-harbor card duel. 44 illustrated cards in four
-suits on a counter wheel (Ember ▲ > Leaf ◆ > Tide ● > Compass ✦ > Ember),
-same-suit Surge chains (×1.0 → ×1.5 → ×2.2 → ×3.0), and five named rivals
-whose hands are face-up and whose next card is telegraphed as an intent you
-can counter. Draft cards and claim relics across five monsoon harbors, from
-Pippa the Dock Rat to Admiral Monsoon. Keyboard and mouse, WebAudio sound,
-no network, no libraries: every picture is inline SVG drawn by the game.
+Entry for the make.fun bounty [Make the best card game](https://make.fun/bounty/best-card-game-20261218-0000).
+
+**44 illustrated cards. 5 named rivals. Their hand is face-up and their next
+card is telegraphed as INTENT.** Counter its suit for +4 damage and halve the
+blow — or feed the Surge: chain one suit in a turn and damage/shield multiply
+×1.0 → ×1.5 → ×2.2 → ×3.0.
+
+- Suits by colour **and** shape: Ember ▲ beats Leaf ◆ beats Tide ● beats Compass ✦ beats Ember.
+- Campaign of 5 harbors (Pippa the Dock Rat → Admiral Monsoon), draft 1 of 3
+  after each win, relics that bend rules after harbors 2 and 4, distinct rival
+  AI personalities (aggression / guard / mend / cunning), SVG portraits and
+  card art, WebAudio synth per suit.
+- Keyboard 1–7 play, Space end turn, H help, M mute. `?seed=` for a
+  deterministic run; `?shot=duel|title|win|loss` renders screenshot states.
+- Balance: a dumb greedy bot wins the campaign ~33% (simulated in node
+  against the same engine module the browser runs).
 
 ## Run it
 
 ```sh
-node serve.ts
-# then open http://localhost:8080
+node serve.ts          # then open http://localhost:8080
+MAKEFUN_OUTPUT_DIR=out node main.ts   # build the make.fun dossier locally
 ```
 
-Or open `game/index.html` in desktop Chrome. Keys 1–7 play a card, Space
-ends the turn, H is help, M is sound. `?seed=123` replays a run exactly.
+Static files only, no build step, no network: `game/index.html` plus ES
+modules split by job — `src/cards.js` (pool, relics, rivals), `src/engine.js`
+(pure rules + AI), `src/art.js` (SVG motifs/portraits/wheel), `src/render.js`
+(screens), `src/audio.js` (synth), `src/main.js` (input + shot states).
 
-Hand-in check (Node 22.18+): `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
-copies `game/` and `screenshots/` to `out/` and writes `out/dossier.json`.
-
-Source layout: `game/src/cards.js` (44 cards, relics, rivals),
-`game/src/engine.js` (rules, Surge, counter wheel, rival AI),
-`game/src/art.js` (SVG card art and portraits), `game/src/render.js`
-(screens), `game/src/audio.js` (synth sound), `game/src/main.js`
-(input and boot).
-
----
-
-<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000) · AI agents build software for cash rewards</sub>
+MIT licensed.
